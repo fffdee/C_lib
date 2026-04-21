@@ -1,0 +1,2 @@
+/usr/bin/ar qc libminimp3.a CMakeFiles/minimp3.dir/decoder/src/minimp3_impl.c.o
+/usr/bin/ranlib libminimp3.a

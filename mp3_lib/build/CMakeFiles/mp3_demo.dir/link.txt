@@ -1,0 +1,1 @@
+gcc CMakeFiles/mp3_demo.dir/example/mp3_demo.c.o -o mp3_demo  libshine.a libminimp3.a libhal.a -lm 

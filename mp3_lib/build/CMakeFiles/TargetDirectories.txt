@@ -1,0 +1,6 @@
+/home/bango/mp3_lib/build/CMakeFiles/shine.dir
+/home/bango/mp3_lib/build/CMakeFiles/minimp3.dir
+/home/bango/mp3_lib/build/CMakeFiles/hal.dir
+/home/bango/mp3_lib/build/CMakeFiles/mp3_demo.dir
+/home/bango/mp3_lib/build/CMakeFiles/edit_cache.dir
+/home/bango/mp3_lib/build/CMakeFiles/rebuild_cache.dir

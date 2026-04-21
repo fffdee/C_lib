@@ -1,0 +1,2 @@
+/usr/bin/ar qc libhal.a CMakeFiles/hal.dir/hal/src/linux/hal_file_linux.c.o CMakeFiles/hal.dir/hal/src/linux/hal_audio_linux.c.o CMakeFiles/hal.dir/hal/src/linux/hal_memory_linux.c.o CMakeFiles/hal.dir/hal/src/linux/hal_system_linux.c.o
+/usr/bin/ranlib libhal.a
