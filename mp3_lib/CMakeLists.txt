@@ -69,6 +69,7 @@ if(PLATFORM STREQUAL "mcu")
         ${CMAKE_SOURCE_DIR}/hal/src/mcu/hal_file_mcu.c
         ${CMAKE_SOURCE_DIR}/hal/src/mcu/hal_audio_mcu.c
         ${CMAKE_SOURCE_DIR}/hal/src/mcu/hal_memory_mcu.c
+        ${CMAKE_SOURCE_DIR}/hal/src/mcu/hal_platform_memory_mcu.c
         ${CMAKE_SOURCE_DIR}/hal/src/mcu/hal_system_mcu.c
     )
 else()

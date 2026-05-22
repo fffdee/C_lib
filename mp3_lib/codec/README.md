@@ -4,6 +4,7 @@
 
 - [概述](#概述)
 - [编译配置](#编译配置)
+- [平台宏定义](#平台宏定义)
 - [内存使用分析](#内存使用分析)
 - [数据结构](#数据结构)
 - [错误码](#错误码)
@@ -41,11 +42,65 @@
 target_link_libraries(your_target PRIVATE mp3codec)
 ```
 
-静态内存模式通过编译宏控制：
-```c
-#define HAL_USE_STATIC_MEM        // 启用静态内存
-#define HAL_STATIC_HEAP_SIZE 131072 // 设置堆大小（字节）
+内存模式通过 CMake 选项控制：
+
+| CMake 选项 | 说明 | 示例 |
+|-----------|------|------|
+| `-DHAL_USE_STATIC_MEM=ON` | 启用静态内存池 | `cmake -DHAL_USE_STATIC_MEM=ON ..` |
+| `-DHAL_USE_STATIC_MEM=OFF` | 使用系统 malloc/free（默认） | `cmake -DHAL_USE_STATIC_MEM=OFF ..` |
+| `-DHAL_STATIC_HEAP_SIZE=262144` | 设置静态堆大小（字节） | `cmake -DHAL_STATIC_HEAP_SIZE=262144 ..` |
+
+使用脚本快速构建：
+```bash
+# 动态内存（默认）
+bash build_linux.sh
+
+# 静态内存
+bash build_linux.sh STATIC=ON
+
+# 静态内存 + 自定义堆大小
+bash build_linux.sh STATIC=ON HEAP=524288
 ```
+
+在代码中可通过以下函数查看内存使用情况（静态模式下有效）：
+
+```c
+#include "hal/hal_memory.h"
+
+size_t used = hal_get_heap_used();       // 当前已用字节数
+size_t max  = hal_get_heap_max_used();   // 历史最大使用字节数
+size_t total = hal_get_heap_size();      // 堆总大小
+
+hal_heap_reset();                        // 重置堆（谨慎使用）
+```
+
+---
+
+## 平台宏定义
+
+通过 CMake 的 `PLATFORM` 选项设置目标平台：
+
+| CMake 选项 | 定义的宏 | 说明 |
+|-----------|---------|------|
+| `-DPLATFORM=linux` | `HAL_PLATFORM_LINUX` | Linux 平台 |
+| `-DPLATFORM=mcu` | `HAL_PLATFORM_MCU` | MCU 平台 |
+
+在代码中可通过以下宏判断平台：
+
+```c
+#include "hal/hal_system.h"
+
+#if HAL_IS_LINUX
+    // Linux 平台特定代码
+#elif HAL_IS_MCU
+    // MCU 平台特定代码
+#endif
+```
+
+| 宏 | 值 | 说明 |
+|-----|------|------|
+| `HAL_IS_LINUX` | 1 或 0 | 是否为 Linux 平台 |
+| `HAL_IS_MCU` | 1 或 0 | 是否为 MCU 平台 |
 
 ---
 
@@ -153,8 +208,8 @@ typedef void (*mp3_encode_output_cb)(const uint8_t *data, size_t size, void *use
 示例：
 ```c
 void my_output_cb(const uint8_t *data, size_t size, void *user_data) {
-    FILE *fp = (FILE *)user_data;
-    fwrite(data, 1, size, fp);
+    hal_file_t *fp = (hal_file_t *)user_data;
+    hal_file_write(data, 1, size, fp);
 }
 ```
 
@@ -438,13 +493,9 @@ int main(void) {
 #include "mp3_codec.h"
 #include "hal/hal_file.h"
 
-typedef struct {
-    hal_file_t *file;
-} file_ctx_t;
-
 void encode_output_cb(const uint8_t *data, size_t size, void *user_data) {
-    file_ctx_t *ctx = (file_ctx_t *)user_data;
-    hal_file_write(data, 1, size, ctx->file);
+    hal_file_t *fp = (hal_file_t *)user_data;
+    hal_file_write(data, 1, size, fp);
 }
 
 int main(void) {
@@ -458,17 +509,16 @@ int main(void) {
     if (!enc) return -1;
 
     hal_file_t *fp = hal_file_open("output.mp3", HAL_FILE_WRITE);
-    file_ctx_t ctx = { .file = fp };
 
     int samples_per_frame = mp3_encoder_get_samples_per_frame(enc);
     int16_t pcm[samples_per_frame * cfg.channels];
 
     while (/* 从源读取 PCM 数据 */) {
         int frames_read = /* 实际读取帧数 */;
-        mp3_encoder_encode_interleaved(enc, pcm, frames_read, encode_output_cb, &ctx);
+        mp3_encoder_encode_interleaved(enc, pcm, frames_read, encode_output_cb, fp);
     }
 
-    mp3_encoder_flush(enc, encode_output_cb, &ctx);
+    mp3_encoder_flush(enc, encode_output_cb, fp);
     mp3_encoder_destroy(enc);
     hal_file_close(fp);
 
@@ -485,13 +535,8 @@ int main(void) {
 #include "hal/hal_audio.h"
 #include "hal/hal_file.h"
 
-typedef struct {
-    hal_audio_t *audio;
-} play_ctx_t;
-
 void decode_pcm_cb(const int16_t *pcm, size_t frames, const mp3_decoder_info_t *info, void *user_data) {
-    play_ctx_t *ctx = (play_ctx_t *)user_data;
-    hal_audio_write(ctx->audio, pcm, frames);
+    hal_audio_write((hal_audio_t *)user_data, pcm, frames);
 }
 
 int main(void) {
@@ -508,12 +553,11 @@ int main(void) {
     hal_file_close(fp);
 
     hal_audio_t *audio = hal_audio_open(44100, 2, 16);
-    play_ctx_t ctx = { .audio = audio };
 
     size_t offset = 0;
     while (offset < size) {
         int consumed = 0;
-        int ret = mp3_decoder_decode_frame(dec, mp3_data + offset, size - offset, &consumed, decode_pcm_cb, &ctx);
+        int ret = mp3_decoder_decode_frame(dec, mp3_data + offset, size - offset, &consumed, decode_pcm_cb, audio);
         if (ret != MP3_CODEC_OK) break;
         if (consumed <= 0) break;
         offset += (size_t)consumed;
@@ -537,8 +581,69 @@ int main(void) {
 
 ## 平台相关
 
-- **Linux**：使用标准 IO 和内存，ALSA 可选
-- **MCU**：需实现 HAL 层的存根，提供 `hal_file_*` 和 `hal_audio_*` 实现
+- **Linux**：使用标准 IO 和系统内存（malloc/free），ALSA 可选
+- **MCU**：需实现 HAL 层的存根，提供 `hal_file_*`、`hal_audio_*` 和内存接口实现
+
+### MCU 平台内存接口
+
+MCU 平台在 **非静态模式**（`HAL_USE_STATIC_MEM=OFF`）下，需要用户提供平台内存接口：
+
+| 文件 | 说明 |
+|------|------|
+| `hal/src/mcu/hal_platform_memory_mcu.c` | 平台内存桩实现（已提供） |
+| `hal/include/hal/hal_platform_memory.h` | 平台内存接口头文件 |
+
+平台内存接口定义（`hal_platform_memory.h`）：
+
+```c
+void *platform_malloc(size_t size);
+void platform_free(void *ptr);
+void *platform_calloc(size_t count, size_t size);
+void *platform_realloc(void *ptr, size_t size);
+```
+
+**接入方式**：在 MCU 项目中创建 `platform_memory.c`，实现上述 4 个函数：
+
+```c
+// platform_memory.c
+#include "hal/hal_platform_memory.h"
+
+void *platform_malloc(size_t size) {
+    return your_malloc(size);  // 调用 MCU 的堆管理器
+}
+
+void platform_free(void *ptr) {
+    your_free(ptr);
+}
+
+void *platform_calloc(size_t count, size_t size) {
+    void *ptr = platform_malloc(count * size);
+    if (ptr) {
+        memset(ptr, 0, count * size);
+    }
+    return ptr;
+}
+
+void *platform_realloc(void *ptr, size_t size) {
+    void *new_ptr = platform_malloc(size);
+    if (new_ptr && ptr) {
+        memcpy(new_ptr, ptr, size);
+        platform_free(ptr);
+    }
+    return new_ptr;
+}
+```
+
+然后在 CMakeLists.txt 中替换源文件：
+
+```cmake
+# 替换为你的实现
+${CMAKE_SOURCE_DIR}/hal/src/mcu/hal_platform_memory_mcu.c
+→
+your_platform_path/platform_memory.c
+```
+
+如果在 MCU 平台使用静态内存模式（`HAL_USE_STATIC_MEM=ON`），则**无需实现**平台内存函数，HAL 层使用内置的静态内存池。
 
 ---
 

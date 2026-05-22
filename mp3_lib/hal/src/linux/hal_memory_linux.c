@@ -4,12 +4,17 @@
 
 static unsigned char hal_heap[HAL_STATIC_HEAP_SIZE];
 static size_t hal_heap_offset = 0;
+static size_t hal_heap_max_used = 0;
 
 void *hal_malloc(size_t size) {
+    if (size == 0) return NULL;
     size = (size + 3) & ~3;
     if (hal_heap_offset + size > HAL_STATIC_HEAP_SIZE) return NULL;
     void *ptr = &hal_heap[hal_heap_offset];
     hal_heap_offset += size;
+    if (hal_heap_offset > hal_heap_max_used) {
+        hal_heap_max_used = hal_heap_offset;
+    }
     return ptr;
 }
 
@@ -30,6 +35,22 @@ void *hal_calloc(size_t count, size_t size) {
 void *hal_realloc(void *ptr, size_t size) {
     (void)ptr;
     return hal_malloc(size);
+}
+
+size_t hal_get_heap_used(void) {
+    return hal_heap_offset;
+}
+
+size_t hal_get_heap_max_used(void) {
+    return hal_heap_max_used;
+}
+
+size_t hal_get_heap_size(void) {
+    return HAL_STATIC_HEAP_SIZE;
+}
+
+void hal_heap_reset(void) {
+    hal_heap_offset = 0;
 }
 
 #endif
